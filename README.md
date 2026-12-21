@@ -27,7 +27,7 @@
 ./gradlew jar
 ```
 
-Output JAR: `build/libs/MindustryJavaModTemplate-masterDesktop.jar`
+Output JAR: `build/libs/mindagentDesktop.jar`
 
 By default, building also runs `copyModToMindustry` and copies the JAR to your Mindustry `mods/` directory as `MindAgent.jar`:
 - Override destination with `-PmindustryModsDir=/path/to/mods` or the `MINDUSTRY_MODS_DIR` environment variable.
