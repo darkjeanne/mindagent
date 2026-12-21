@@ -21,7 +21,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Implemented purely on {@code java.base} ({@link HttpURLConnection}) for Mindustry's jlink JRE.
  */
 public class OpenCodeSseClient{
-    private record ToolTracker(String toolName, long startNanos, String argsSummary){}
+    private static final class ToolTracker{
+        private final String toolName;
+        private final long startNanos;
+        private final String argsSummary;
+
+        private ToolTracker(String toolName, long startNanos, String argsSummary){
+            this.toolName = toolName;
+            this.startNanos = startNanos;
+            this.argsSummary = argsSummary;
+        }
+
+        private String toolName(){ return toolName; }
+        private long startNanos(){ return startNanos; }
+        private String argsSummary(){ return argsSummary; }
+    }
 
     private static final long[] BACKOFF_MS = {1000L, 2000L, 5000L};
 
@@ -173,7 +187,7 @@ public class OpenCodeSseClient{
 
     /** Parses a single OpenCode {@code V2Event} JSON payload and emits mapped {@link AgentEvent}s. */
     public void processEventJson(String rawJson){
-        if(rawJson == null || rawJson.isBlank()) return;
+        if(rawJson == null || rawJson.trim().isEmpty()) return;
         Jval root;
         try{
             root = Jval.read(rawJson);
@@ -381,6 +395,6 @@ public class OpenCodeSseClient{
 
     private static String safeMsg(Throwable t){
         String m = t.getMessage();
-        return (m == null || m.isBlank()) ? t.getClass().getSimpleName() : m;
+        return (m == null || m.trim().isEmpty()) ? t.getClass().getSimpleName() : m;
     }
 }

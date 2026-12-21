@@ -334,7 +334,7 @@ public class McpHttpServer{
             }
         }
         if(!seenAny && b == -1) return null;
-        return line.toString(StandardCharsets.ISO_8859_1);
+        return new String(line.toByteArray(), StandardCharsets.ISO_8859_1);
     }
 
     private static void sendNoContent(OutputStream out, int status) throws IOException{

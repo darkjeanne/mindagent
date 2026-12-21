@@ -269,7 +269,7 @@ public final class PickerDialogs{
                 info.left();
                 info.add((isActive ? "[lime]* []" : "") + "[accent]" + CoordLinkParser.escapeMarkup(a.name())
                     + "[]  [gray](" + CoordLinkParser.escapeMarkup(a.id()) + ")[]").left().row();
-                if(!a.description().isBlank()){
+                if(!a.description().trim().isEmpty()){
                     Label d = new Label("[lightgray]" + CoordLinkParser.escapeMarkup(a.description()), Styles.defaultLabel);
                     d.setWrap(true);
                     d.setAlignment(Align.left);
@@ -295,7 +295,7 @@ public final class PickerDialogs{
     }
 
     static void addTooltip(arc.scene.Element elem, String text){
-        if(Vars.ui != null && elem != null && text != null && !text.isBlank()){
+        if(Vars.ui != null && elem != null && text != null && !text.trim().isEmpty()){
             Vars.ui.addDescTooltip(elem, text);
         }
     }

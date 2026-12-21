@@ -88,7 +88,7 @@ public final class GameplayTools{
     }
 
     private static Schematic findSchematicByName(String query){
-        if(Vars.schematics == null || query == null || query.isBlank()) return null;
+        if(Vars.schematics == null || query == null || query.trim().isEmpty()) return null;
         String q = query.trim().toLowerCase();
         Schematic partial = null;
         for(Schematic s : Vars.schematics.all()){

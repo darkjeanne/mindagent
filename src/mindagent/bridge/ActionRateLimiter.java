@@ -46,7 +46,7 @@ public class ActionRateLimiter{
     }
 
     public void configure(String category, double capacity, double refillPerSec){
-        if(category == null || category.isBlank()) return;
+        if(category == null || category.trim().isEmpty()) return;
         buckets.put(category, new Bucket(Math.max(1d, capacity), Math.max(0.01d, refillPerSec)));
     }
 

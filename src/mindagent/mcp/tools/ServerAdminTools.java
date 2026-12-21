@@ -66,7 +66,7 @@ public final class ServerAdminTools{
     }
 
     private static Player findOnlinePlayer(String target){
-        if(target == null || target.isBlank() || Groups.player == null) return null;
+        if(target == null || target.trim().isEmpty() || Groups.player == null) return null;
         String t = target.trim();
         for(Player p : Groups.player){
             if(p == null) continue;
@@ -82,7 +82,7 @@ public final class ServerAdminTools{
     }
 
     private static Team findTeam(String name){
-        if(name == null || name.isBlank()) return null;
+        if(name == null || name.trim().isEmpty()) return null;
         String lower = name.trim().toLowerCase();
         for(Team team : Team.all){
             if(team != null && team.name != null && team.name.equalsIgnoreCase(lower)){

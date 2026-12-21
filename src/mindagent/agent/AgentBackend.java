@@ -4,6 +4,7 @@ import arc.func.Cons;
 import arc.struct.Seq;
 import arc.util.serialization.Jval;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -44,7 +45,7 @@ public interface AgentBackend{
     CompletableFuture<Void> revertSession(String sessionId, String messageId, boolean revertFiles);
 
     default CompletableFuture<Void> sendPrompt(String sessionId, String text, String contextHeader){
-        return sendPrompt(sessionId, text, contextHeader, List.of());
+        return sendPrompt(sessionId, text, contextHeader, Collections.emptyList());
     }
 
     CompletableFuture<Void> sendPrompt(String sessionId, String text, String contextHeader, List<String> fileUris);

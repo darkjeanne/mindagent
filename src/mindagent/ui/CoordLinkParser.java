@@ -1,8 +1,10 @@
 package mindagent.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,7 +17,30 @@ public final class CoordLinkParser{
     public static final int MAX_COORDS_PER_MESSAGE = 12;
     private static final Pattern COORD_PATTERN = Pattern.compile("(?<![0-9a-zA-Z_-])\\(\\s*(\\d{1,4})\\s*,\\s*(\\d{1,4})\\s*\\)");
 
-    public record TileCoord(int x, int y){
+    public static final class TileCoord{
+        private final int x;
+        private final int y;
+
+        public TileCoord(int x, int y){
+            this.x = x;
+            this.y = y;
+        }
+
+        public int x(){ return x; }
+        public int y(){ return y; }
+
+        @Override
+        public boolean equals(Object o){
+            if(this == o) return true;
+            if(!(o instanceof TileCoord other)) return false;
+            return x == other.x && y == other.y;
+        }
+
+        @Override
+        public int hashCode(){
+            return Objects.hash(x, y);
+        }
+
         @Override
         public String toString(){
             return "(" + x + ", " + y + ")";
@@ -25,7 +50,7 @@ public final class CoordLinkParser{
     private CoordLinkParser(){}
 
     public static List<TileCoord> parse(String text){
-        if(text == null || text.isEmpty()) return List.of();
+        if(text == null || text.isEmpty()) return Collections.emptyList();
         Set<TileCoord> unique = new LinkedHashSet<>();
         Matcher m = COORD_PATTERN.matcher(text);
         while(m.find() && unique.size() < MAX_COORDS_PER_MESSAGE){

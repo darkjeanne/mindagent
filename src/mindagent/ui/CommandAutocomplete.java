@@ -6,27 +6,111 @@ import mindagent.agent.CommandInfo;
 import mindagent.agent.ModelInfo;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Pure-Java two-stage slash command &amp; argument autocomplete engine (no Scene2D dependency).
  */
 public final class CommandAutocomplete{
-    public record Suggestion(
-        String insertText,
-        String displayTitle,
-        String description,
-        boolean autoSubmit,
-        boolean needsMoreArgs
-    ){}
+    public static final class Suggestion{
+        private final String insertText;
+        private final String displayTitle;
+        private final String description;
+        private final boolean autoSubmit;
+        private final boolean needsMoreArgs;
 
-    public record CommandSpec(String name, String usage, String description, boolean takesArg){}
+        public Suggestion(
+            String insertText,
+            String displayTitle,
+            String description,
+            boolean autoSubmit,
+            boolean needsMoreArgs
+        ){
+            this.insertText = insertText;
+            this.displayTitle = displayTitle;
+            this.description = description;
+            this.autoSubmit = autoSubmit;
+            this.needsMoreArgs = needsMoreArgs;
+        }
 
-    public static final List<CommandSpec> BUILTIN_COMMANDS = List.of(
+        public String insertText(){ return insertText; }
+        public String displayTitle(){ return displayTitle; }
+        public String description(){ return description; }
+        public boolean autoSubmit(){ return autoSubmit; }
+        public boolean needsMoreArgs(){ return needsMoreArgs; }
+
+        @Override
+        public boolean equals(Object o){
+            if(this == o) return true;
+            if(!(o instanceof Suggestion other)) return false;
+            return autoSubmit == other.autoSubmit
+                && needsMoreArgs == other.needsMoreArgs
+                && Objects.equals(insertText, other.insertText)
+                && Objects.equals(displayTitle, other.displayTitle)
+                && Objects.equals(description, other.description);
+        }
+
+        @Override
+        public int hashCode(){
+            return Objects.hash(insertText, displayTitle, description, autoSubmit, needsMoreArgs);
+        }
+
+        @Override
+        public String toString(){
+            return "Suggestion[insertText=" + insertText + ", displayTitle=" + displayTitle
+                + ", description=" + description + ", autoSubmit=" + autoSubmit
+                + ", needsMoreArgs=" + needsMoreArgs + "]";
+        }
+    }
+
+    public static final class CommandSpec{
+        private final String name;
+        private final String usage;
+        private final String description;
+        private final boolean takesArg;
+
+        public CommandSpec(String name, String usage, String description, boolean takesArg){
+            this.name = name;
+            this.usage = usage;
+            this.description = description;
+            this.takesArg = takesArg;
+        }
+
+        public String name(){ return name; }
+        public String usage(){ return usage; }
+        public String description(){ return description; }
+        public boolean takesArg(){ return takesArg; }
+
+        @Override
+        public boolean equals(Object o){
+            if(this == o) return true;
+            if(!(o instanceof CommandSpec other)) return false;
+            return takesArg == other.takesArg
+                && Objects.equals(name, other.name)
+                && Objects.equals(usage, other.usage)
+                && Objects.equals(description, other.description);
+        }
+
+        @Override
+        public int hashCode(){
+            return Objects.hash(name, usage, description, takesArg);
+        }
+
+        @Override
+        public String toString(){
+            return "CommandSpec[name=" + name + ", usage=" + usage
+                + ", description=" + description + ", takesArg=" + takesArg + "]";
+        }
+    }
+
+    public static final List<CommandSpec> BUILTIN_COMMANDS = Collections.unmodifiableList(Arrays.asList(
         new CommandSpec("new", "", "Start a fresh session", false),
         new CommandSpec("sessions", "", "Open session picker", false),
         new CommandSpec("model", "<provider/id>", "Switch active model", true),
@@ -46,9 +130,23 @@ public final class CommandAutocomplete{
         new CommandSpec("clear", "", "Clear chat transcript view", false),
         new CommandSpec("abort", "", "Interrupt current response", false),
         new CommandSpec("help", "", "Show command help", false)
-    );
+    ));
 
-    private record Ranked(int rank, int order, Suggestion suggestion){}
+    private static final class Ranked{
+        private final int rank;
+        private final int order;
+        private final Suggestion suggestion;
+
+        private Ranked(int rank, int order, Suggestion suggestion){
+            this.rank = rank;
+            this.order = order;
+            this.suggestion = suggestion;
+        }
+
+        private int rank(){ return rank; }
+        private int order(){ return order; }
+        private Suggestion suggestion(){ return suggestion; }
+    }
 
     private CommandAutocomplete(){}
 
@@ -59,9 +157,9 @@ public final class CommandAutocomplete{
         Seq<AgentInfo> agents,
         int maxResults
     ){
-        if(input == null || maxResults <= 0) return List.of();
+        if(input == null || maxResults <= 0) return Collections.emptyList();
         if(!input.startsWith("/") || input.indexOf('\n') >= 0 || input.indexOf('\r') >= 0){
-            return List.of();
+            return Collections.emptyList();
         }
 
         String body = input.substring(1);
@@ -78,7 +176,7 @@ public final class CommandAutocomplete{
         if("agent".equals(cmdName)){
             return suggestAgents(argQuery, agents, maxResults);
         }
-        return List.of();
+        return Collections.emptyList();
     }
 
     private static List<Suggestion> suggestCommands(String rawQuery, Seq<CommandInfo> openCodeCommands, int maxResults){
@@ -89,11 +187,11 @@ public final class CommandAutocomplete{
         }
         if(openCodeCommands != null){
             for(CommandInfo oc : openCodeCommands){
-                if(oc == null || oc.name() == null || oc.name().isBlank()) continue;
+                if(oc == null || oc.name() == null || oc.name().trim().isEmpty()) continue;
                 String name = oc.name().trim();
                 String key = name.toLowerCase(Locale.ROOT);
                 if(merged.containsKey(key)) continue;
-                String desc = (oc.description() == null || oc.description().isBlank())
+                String desc = (oc.description() == null || oc.description().trim().isEmpty())
                     ? "OpenCode command" : oc.description().trim();
                 merged.put(key, new CommandSpec(name, "[args]", desc, true));
             }
@@ -123,7 +221,7 @@ public final class CommandAutocomplete{
     }
 
     private static List<Suggestion> suggestModels(String q, Seq<ModelInfo> models, int maxResults){
-        if(models == null || models.isEmpty()) return List.of();
+        if(models == null || models.isEmpty()) return Collections.emptyList();
         List<Ranked> ranked = new ArrayList<>();
         int idx = 0;
         for(ModelInfo m : models){
@@ -150,7 +248,7 @@ public final class CommandAutocomplete{
     }
 
     private static List<Suggestion> suggestAgents(String q, Seq<AgentInfo> agents, int maxResults){
-        if(agents == null || agents.isEmpty()) return List.of();
+        if(agents == null || agents.isEmpty()) return Collections.emptyList();
         List<Ranked> ranked = new ArrayList<>();
         int idx = 0;
         for(AgentInfo a : agents){
@@ -166,7 +264,7 @@ public final class CommandAutocomplete{
             if(rank < 0) continue;
 
             String display = a.name() + " (" + a.id() + ")";
-            String desc = (a.description() == null || a.description().isBlank()) ? a.mode() : a.description();
+            String desc = (a.description() == null || a.description().trim().isEmpty()) ? a.mode() : a.description();
             ranked.add(new Ranked(rank, idx++, new Suggestion("/agent " + a.id(), display, desc, true, false)));
         }
         ranked.sort(Comparator.comparingInt(Ranked::rank).thenComparingInt(Ranked::order));

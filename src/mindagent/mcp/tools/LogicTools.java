@@ -433,10 +433,10 @@ public final class LogicTools{
                             int ly = item.getInt("y", 0) - b.tile.y;
                             Building target = Vars.world.build(item.getInt("x", 0), item.getInt("y", 0));
                             String name = item.getString("name", "");
-                            if(name.isBlank() && target != null && target.block != null){
+                            if(name.trim().isEmpty() && target != null && target.block != null){
                                 name = lb.findLinkName(target.block);
                             }
-                            if(name.isBlank()) name = "link" + (linkSeq.size + 1);
+                            if(name.trim().isEmpty()) name = "link" + (linkSeq.size + 1);
                             linkSeq.add(new LogicBlock.LogicLink(lx, ly, name, true));
                         }
                     }else{
@@ -526,7 +526,7 @@ public final class LogicTools{
                     }
 
                     var previousOpt = ctx.logicUndo().pop(b.tile.pos());
-                    if(previousOpt.isEmpty()){
+                    if(!previousOpt.isPresent()){
                         return Jval.newObject().put("__err", "NO_UNDO_HISTORY");
                     }
 

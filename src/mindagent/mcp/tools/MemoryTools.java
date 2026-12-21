@@ -10,13 +10,15 @@ import mindagent.mcp.ToolResult;
 import mindagent.mcp.ToolTier;
 import mindustry.Vars;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Registers the 4 {@code memory} MCP tools storing durable markdown notes
@@ -35,34 +37,63 @@ public final class MemoryTools{
         registry.register(new MemoryDeleteTool());
     }
 
-    private static Path resolveRoot(ToolContext ctx){
-        if(Vars.dataDirectory != null){
-            return Vars.dataDirectory.child("mindagent/memories").file().toPath().toAbsolutePath().normalize();
+    private static File canonicalize(File f){
+        try{
+            return f.getCanonicalFile();
+        }catch(IOException ignored){
+            return f.getAbsoluteFile();
         }
-        return Path.of(ctx.config().workspaceDir(), ".mindagent", "memories").toAbsolutePath().normalize();
     }
 
-    private static Path resolveMemoryFile(Path root, String scope, String key) throws IllegalArgumentException{
+    private static File resolveRoot(ToolContext ctx){
+        if(Vars.dataDirectory != null){
+            return canonicalize(Vars.dataDirectory.child("mindagent/memories").file());
+        }
+        return canonicalize(new File(new File(ctx.config().workspaceDir(), ".mindagent"), "memories"));
+    }
+
+    private static File resolveMemoryFile(File root, String scope, String key) throws IllegalArgumentException{
         if(scope == null) throw new IllegalArgumentException("scope is required (global, map, or server).");
         String normScope = scope.trim().toLowerCase();
-        Path target;
+        File target;
         switch(normScope){
-            case "global" -> target = root.resolve("global.md");
+            case "global" -> target = new File(root, "global.md");
             case "map" -> {
                 validateKey(key);
-                target = root.resolve("maps").resolve(key + ".md");
+                target = new File(new File(root, "maps"), key + ".md");
             }
             case "server" -> {
                 validateKey(key);
-                target = root.resolve("servers").resolve(key + ".md");
+                target = new File(new File(root, "servers"), key + ".md");
             }
             default -> throw new IllegalArgumentException("Invalid scope '" + scope + "'. Must be global, map, or server.");
         }
-        Path normalized = target.toAbsolutePath().normalize();
-        if(!normalized.startsWith(root)){
+        File normalized = canonicalize(target);
+        String rootPath = root.getPath();
+        String rootPrefix = rootPath.endsWith(File.separator) ? rootPath : rootPath + File.separator;
+        String normPath = normalized.getPath();
+        if(!normPath.equals(rootPath) && !normPath.startsWith(rootPrefix)){
             throw new IllegalArgumentException("Resolved memory path escapes storage root.");
         }
         return normalized;
+    }
+
+    private static String readUtf8File(File file) throws IOException{
+        try(FileInputStream in = new FileInputStream(file);
+            ByteArrayOutputStream out = new ByteArrayOutputStream()){
+            byte[] buf = new byte[8192];
+            int n;
+            while((n = in.read(buf)) != -1){
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void writeUtf8File(File file, String content, boolean append) throws IOException{
+        try(FileOutputStream out = new FileOutputStream(file, append)){
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     private static void validateKey(String key){
@@ -112,44 +143,41 @@ public final class MemoryTools{
 
         @Override
         public ToolResult execute(Jval args, ToolContext ctx){
-            Path root = resolveRoot(ctx);
+            File root = resolveRoot(ctx);
             Jval entries = Jval.newArray();
-            try{
-                Path global = root.resolve("global.md");
-                if(Files.isRegularFile(global)){
-                    addEntry(entries, "global", "global", global);
-                }
-                listSubdir(entries, "map", root.resolve("maps"));
-                listSubdir(entries, "server", root.resolve("servers"));
+            File global = new File(root, "global.md");
+            if(global.isFile()){
+                addEntry(entries, "global", "global", global);
+            }
+            listSubdir(entries, "map", new File(root, "maps"));
+            listSubdir(entries, "server", new File(root, "servers"));
 
-                Jval out = Jval.newObject();
-                out.put("count", entries.asArray().size);
-                out.put("entries", entries);
-                return ToolResult.ok(out);
-            }catch(IOException e){
-                return ToolResult.error("MEMORY_IO_ERROR", e.getMessage());
+            Jval out = Jval.newObject();
+            out.put("count", entries.asArray().size);
+            out.put("entries", entries);
+            return ToolResult.ok(out);
+        }
+
+        private static void listSubdir(Jval entries, String scope, File dir){
+            if(!dir.isDirectory()) return;
+            File[] files = dir.listFiles();
+            if(files == null) return;
+            Arrays.sort(files, Comparator.comparing(File::getName));
+            for(File p : files){
+                if(!p.isFile()) continue;
+                String fileName = p.getName();
+                if(!fileName.endsWith(".md")) continue;
+                String key = fileName.substring(0, fileName.length() - 3);
+                addEntry(entries, scope, key, p);
             }
         }
 
-        private static void listSubdir(Jval entries, String scope, Path dir) throws IOException{
-            if(!Files.isDirectory(dir)) return;
-            try(Stream<Path> stream = Files.list(dir)){
-                for(Path p : stream.sorted().toList()){
-                    if(!Files.isRegularFile(p)) continue;
-                    String fileName = p.getFileName().toString();
-                    if(!fileName.endsWith(".md")) continue;
-                    String key = fileName.substring(0, fileName.length() - 3);
-                    addEntry(entries, scope, key, p);
-                }
-            }
-        }
-
-        private static void addEntry(Jval entries, String scope, String key, Path file) throws IOException{
+        private static void addEntry(Jval entries, String scope, String key, File file){
             Jval obj = Jval.newObject();
             obj.put("scope", scope);
             obj.put("key", key);
-            obj.put("bytes", Files.size(file));
-            obj.put("lastModifiedMs", Files.getLastModifiedTime(file).toMillis());
+            obj.put("bytes", file.length());
+            obj.put("lastModifiedMs", file.lastModified());
             entries.add(obj);
         }
     }
@@ -177,19 +205,19 @@ public final class MemoryTools{
         public ToolResult execute(Jval args, ToolContext ctx){
             String scope = args.getString("scope", "");
             String key = args.getString("key", "");
-            Path file;
+            File file;
             try{
                 file = resolveMemoryFile(resolveRoot(ctx), scope, key);
             }catch(IllegalArgumentException e){
                 return ToolResult.error("INVALID_MEMORY_PATH", e.getMessage());
             }
 
-            if(!Files.isRegularFile(file)){
+            if(!file.isFile()){
                 return ToolResult.error("NOT_FOUND", "Memory file not found for scope=" + scope + (key.isEmpty() ? "" : ", key=" + key));
             }
 
             try{
-                String content = Files.readString(file, StandardCharsets.UTF_8);
+                String content = readUtf8File(file);
                 boolean truncated = false;
                 if(content.length() > MAX_CONTENT_CHARS){
                     content = content.substring(0, MAX_CONTENT_CHARS);
@@ -242,7 +270,7 @@ public final class MemoryTools{
                 return ToolResult.error("CONTENT_TOO_LARGE", "Memory content exceeds " + MAX_CONTENT_CHARS + " chars.");
             }
 
-            Path file;
+            File file;
             try{
                 file = resolveMemoryFile(resolveRoot(ctx), scope, key);
             }catch(IllegalArgumentException e){
@@ -250,9 +278,12 @@ public final class MemoryTools{
             }
 
             try{
-                Files.createDirectories(file.getParent());
-                if(append && Files.isRegularFile(file)){
-                    long existingSize = Files.size(file);
+                File parent = file.getParentFile();
+                if(parent != null && !parent.isDirectory() && !parent.mkdirs()){
+                    return ToolResult.error("MEMORY_IO_ERROR", "Failed to create directory: " + parent.getPath());
+                }
+                if(append && file.isFile()){
+                    long existingSize = file.length();
                     String toAppend = content;
                     if(existingSize > 0 && !toAppend.startsWith("\n")){
                         toAppend = "\n" + toAppend;
@@ -260,17 +291,16 @@ public final class MemoryTools{
                     if(existingSize + toAppend.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_CHARS * 4L){
                         return ToolResult.error("CONTENT_TOO_LARGE", "Appending would exceed maximum memory file size.");
                     }
-                    Files.writeString(file, toAppend, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+                    writeUtf8File(file, toAppend, true);
                 }else{
-                    Files.writeString(file, content, StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+                    writeUtf8File(file, content, false);
                 }
 
                 Jval out = Jval.newObject();
                 out.put("written", true);
                 out.put("scope", scope.trim().toLowerCase());
                 out.put("key", "global".equalsIgnoreCase(scope.trim()) ? "global" : key);
-                out.put("bytes", Files.size(file));
+                out.put("bytes", file.length());
                 return ToolResult.ok(out);
             }catch(IOException e){
                 return ToolResult.error("MEMORY_IO_ERROR", e.getMessage());
@@ -301,23 +331,19 @@ public final class MemoryTools{
         public ToolResult execute(Jval args, ToolContext ctx){
             String scope = args.getString("scope", "");
             String key = args.getString("key", "");
-            Path file;
+            File file;
             try{
                 file = resolveMemoryFile(resolveRoot(ctx), scope, key);
             }catch(IllegalArgumentException e){
                 return ToolResult.error("INVALID_MEMORY_PATH", e.getMessage());
             }
 
-            try{
-                boolean deleted = Files.deleteIfExists(file);
-                Jval out = Jval.newObject();
-                out.put("deleted", deleted);
-                out.put("scope", scope.trim().toLowerCase());
-                out.put("key", "global".equalsIgnoreCase(scope.trim()) ? "global" : key);
-                return ToolResult.ok(out);
-            }catch(IOException e){
-                return ToolResult.error("MEMORY_IO_ERROR", e.getMessage());
-            }
+            boolean deleted = file.exists() && file.delete();
+            Jval out = Jval.newObject();
+            out.put("deleted", deleted);
+            out.put("scope", scope.trim().toLowerCase());
+            out.put("key", "global".equalsIgnoreCase(scope.trim()) ? "global" : key);
+            return ToolResult.ok(out);
         }
     }
 }

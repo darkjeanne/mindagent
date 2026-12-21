@@ -47,7 +47,7 @@ public class ServerAgentCommands{
 
     public void register(CommandHandler handler){
         handler.register("ai", "<prompt...>", "Send a prompt to MindAgent (OpenCode).", args -> {
-            if(args.length == 0 || args[0].isBlank()){
+            if(args.length == 0 || args[0].trim().isEmpty()){
                 Log.warn("[MindAgent] Usage: ai <prompt...>");
                 return;
             }
@@ -60,7 +60,7 @@ public class ServerAgentCommands{
         });
 
         handler.register("ai-allow", "<requestId>", "Approve a pending MindAgent permission request once.", args -> {
-            if(args.length == 0 || args[0].isBlank()){
+            if(args.length == 0 || args[0].trim().isEmpty()){
                 Log.warn("[MindAgent] Usage: ai-allow <requestId>");
                 return;
             }
@@ -80,7 +80,7 @@ public class ServerAgentCommands{
         });
 
         handler.register("ai-deny", "<requestId>", "Deny a pending MindAgent permission request.", args -> {
-            if(args.length == 0 || args[0].isBlank()){
+            if(args.length == 0 || args[0].trim().isEmpty()){
                 Log.warn("[MindAgent] Usage: ai-deny <requestId>");
                 return;
             }
@@ -150,7 +150,7 @@ public class ServerAgentCommands{
         });
 
         handler.register("ai-model", "<provider/model>", "Set default OpenCode model and update active session.", args -> {
-            if(args.length == 0 || args[0].isBlank()){
+            if(args.length == 0 || args[0].trim().isEmpty()){
                 Log.info("[MindAgent] Default model: @", config.defaultModelFull().isEmpty() ? "(OpenCode default)" : config.defaultModelFull());
                 return;
             }
@@ -173,7 +173,7 @@ public class ServerAgentCommands{
     private void ensureSessionAndSend(String prompt){
         String header = contextProvider.buildCompactHeader();
         String existing = activeSessionId;
-        if(existing != null && !existing.isBlank()){
+        if(existing != null && !existing.trim().isEmpty()){
             sendPrompt(existing, prompt, header);
             return;
         }

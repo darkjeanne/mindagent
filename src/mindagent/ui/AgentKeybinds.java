@@ -15,7 +15,7 @@ public final class AgentKeybinds{
 
     public static KeyCode resolveToggleKey(AgentConfig config){
         String raw = config == null ? "f9" : config.toggleKeyName();
-        if(raw == null || raw.isBlank()) return KeyCode.f9;
+        if(raw == null || raw.trim().isEmpty()) return KeyCode.f9;
         String trimmed = raw.trim();
         try{
             KeyCode direct = KeyCode.valueOf(trimmed);
@@ -32,7 +32,7 @@ public final class AgentKeybinds{
 
     public static String displayKeyName(AgentConfig config){
         KeyCode kc = resolveToggleKey(config);
-        return kc.value != null && !kc.value.isBlank() ? kc.value : kc.name().toUpperCase();
+        return kc.value != null && !kc.value.trim().isEmpty() ? kc.value : kc.name().toUpperCase();
     }
 
     public static boolean isCtrlDown(){

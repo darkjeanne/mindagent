@@ -35,12 +35,14 @@ import mindustry.gen.Tex;
 import mindustry.graphics.Pal;
 import mindustry.ui.Styles;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -51,7 +53,35 @@ import java.util.regex.Pattern;
  * and two-stage slash command &amp; argument autocomplete.
  */
 public class AgentChatTab extends Table{
-    public record SlashCommand(String name, String arg){}
+    public static final class SlashCommand{
+        private final String name;
+        private final String arg;
+
+        public SlashCommand(String name, String arg){
+            this.name = name;
+            this.arg = arg;
+        }
+
+        public String name(){ return name; }
+        public String arg(){ return arg; }
+
+        @Override
+        public boolean equals(Object o){
+            if(this == o) return true;
+            if(!(o instanceof SlashCommand other)) return false;
+            return Objects.equals(name, other.name) && Objects.equals(arg, other.arg);
+        }
+
+        @Override
+        public int hashCode(){
+            return Objects.hash(name, arg);
+        }
+
+        @Override
+        public String toString(){
+            return "SlashCommand[name=" + name + ", arg=" + arg + "]";
+        }
+    }
 
     private static final Pattern FILE_MENTION_PATTERN = Pattern.compile("(?<![\\w/\\\\])@([a-zA-Z0-9._/\\\\:-]+)");
     private static final int MAX_FILE_MENTIONS = 8;
@@ -104,7 +134,7 @@ public class AgentChatTab extends Table{
     private Seq<ModelInfo> cachedModels = new Seq<>();
     private Seq<AgentInfo> cachedAgents = new Seq<>();
 
-    private List<CommandAutocomplete.Suggestion> activeSuggestions = List.of();
+    private List<CommandAutocomplete.Suggestion> activeSuggestions = Collections.emptyList();
     private int selectedSuggestionIdx = 0;
     private boolean suggestionsVisible = false;
     private boolean suppressAutocomplete = false;
@@ -314,28 +344,39 @@ public class AgentChatTab extends Table{
 
     /** Pure Java extractor converting {@code @relative/path} tokens into validated {@code file://} URIs. */
     public static List<String> extractFileMentions(String text, String workspaceDir){
-        if(text == null || text.isEmpty() || workspaceDir == null || workspaceDir.isBlank()){
-            return List.of();
+        if(text == null || text.isEmpty() || workspaceDir == null || workspaceDir.trim().isEmpty()){
+            return Collections.emptyList();
         }
-        Path root;
+        File root;
         try{
-            root = Path.of(workspaceDir).toAbsolutePath().normalize();
+            root = canonicalFile(new File(workspaceDir));
         }catch(Exception e){
-            return List.of();
+            return Collections.emptyList();
         }
+        String rootPath = root.getPath();
+        String rootPrefix = rootPath.endsWith(File.separator) ? rootPath : rootPath + File.separator;
         Set<String> uris = new LinkedHashSet<>();
         Matcher m = FILE_MENTION_PATTERN.matcher(text);
         while(m.find() && uris.size() < MAX_FILE_MENTIONS){
             String rel = m.group(1);
             try{
-                Path candidate = root.resolve(rel).toAbsolutePath().normalize();
-                if(candidate.startsWith(root) && Files.isRegularFile(candidate)){
-                    uris.add(candidate.toUri().toString());
+                File candidate = canonicalFile(new File(root, rel));
+                String candPath = candidate.getPath();
+                if((candPath.equals(rootPath) || candPath.startsWith(rootPrefix)) && candidate.isFile()){
+                    uris.add(candidate.toURI().toString());
                 }
             }catch(Exception ignored){
             }
         }
         return new ArrayList<>(uris);
+    }
+
+    private static File canonicalFile(File f){
+        try{
+            return f.getCanonicalFile();
+        }catch(IOException ignored){
+            return f.getAbsoluteFile();
+        }
     }
 
     public void markContextDirty(){
@@ -366,8 +407,8 @@ public class AgentChatTab extends Table{
     }
 
     public void setActiveModel(String providerId, String modelId){
-        if(modelId != null && !modelId.isBlank()){
-            this.activeSessionModel = (providerId != null && !providerId.isBlank())
+        if(modelId != null && !modelId.trim().isEmpty()){
+            this.activeSessionModel = (providerId != null && !providerId.trim().isEmpty())
                 ? (providerId + "/" + modelId) : modelId;
         }
         updateSessionBar();
@@ -382,11 +423,11 @@ public class AgentChatTab extends Table{
     }
 
     public void setActiveAgent(String agentId){
-        if(agentId != null && !agentId.isBlank()){
+        if(agentId != null && !agentId.trim().isEmpty()){
             this.activeSessionAgent = agentId;
         }
         updateSessionBar();
-        if(activeSessionId != null && agentId != null && !agentId.isBlank()){
+        if(activeSessionId != null && agentId != null && !agentId.trim().isEmpty()){
             backend.setSessionAgent(activeSessionId, agentId)
                 .thenRun(() -> Core.app.post(() -> appendSystem("Session agent switched to " + agentId)))
                 .exceptionally(ex -> {
@@ -580,7 +621,7 @@ public class AgentChatTab extends Table{
 
     private void dismissAutocomplete(){
         suggestionsVisible = false;
-        activeSuggestions = List.of();
+        activeSuggestions = Collections.emptyList();
         selectedSuggestionIdx = 0;
         suggestionsTable.clearChildren();
         suggestionsTable.visible = false;
@@ -969,12 +1010,12 @@ public class AgentChatTab extends Table{
             appendSystem("Workspace: " + config.workspaceDir());
             return;
         }
-        Path dir = Path.of(arg);
-        if(!Files.isDirectory(dir)){
+        File dir = new File(arg);
+        if(!dir.isDirectory()){
             appendError("Directory does not exist: " + arg);
             return;
         }
-        config.setWorkspaceDir(dir.toAbsolutePath().normalize().toString());
+        config.setWorkspaceDir(canonicalFile(dir).getPath());
         activeSessionId = null;
         activeSessionTitle = "New workspace";
         activeSessionModel = "";
@@ -1055,9 +1096,9 @@ public class AgentChatTab extends Table{
         }
 
         appendSystem("Loading session " + targetId + "...");
-        if(session.workspaceDir() != null && !session.workspaceDir().isBlank()){
+        if(session.workspaceDir() != null && !session.workspaceDir().trim().isEmpty()){
             try{
-                if(!Files.isDirectory(Path.of(session.workspaceDir()))){
+                if(!new File(session.workspaceDir()).isDirectory()){
                     appendSystem("Note: session directory no longer exists (" + session.workspaceDir()
                         + "); start a /new session for full MCP access.");
                 }

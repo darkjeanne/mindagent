@@ -61,7 +61,7 @@ public class PermissionBar extends Table{
 
             StringBuilder details = new StringBuilder();
             details.append("[accent]").append(CoordLinkParser.escapeMarkup(req.action())).append("[]");
-            if(req.resourcesSummary() != null && !req.resourcesSummary().isBlank()){
+            if(req.resourcesSummary() != null && !req.resourcesSummary().trim().isEmpty()){
                 details.append("  ").append(CoordLinkParser.escapeMarkup(req.resourcesSummary()));
             }
             Label detailLabel = new Label(details.toString(), Styles.defaultLabel);
@@ -69,7 +69,7 @@ public class PermissionBar extends Table{
             detailLabel.setAlignment(Align.left);
             inner.add(detailLabel).growX().minWidth(0f).padTop(3f).row();
 
-            if(req.message() != null && !req.message().isBlank()){
+            if(req.message() != null && !req.message().trim().isEmpty()){
                 Label msgLabel = new Label("[lightgray]" + CoordLinkParser.escapeMarkup(req.message()), Styles.defaultLabel);
                 msgLabel.setWrap(true);
                 msgLabel.setAlignment(Align.left);

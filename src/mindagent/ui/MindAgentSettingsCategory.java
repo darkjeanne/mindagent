@@ -25,8 +25,7 @@ import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
 import mindustry.ui.dialogs.SettingsMenuDialog;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.File;
 
 /**
  * Registers the native Mindustry {@code Settings -> MindAgent} category and provides a direct
@@ -260,7 +259,7 @@ public final class MindAgentSettingsCategory{
             boolean dirValid = true;
             if(!dir.isEmpty()){
                 try{
-                    dirValid = Files.isDirectory(Path.of(dir));
+                    dirValid = new File(dir).isDirectory();
                 }catch(Exception ex){
                     dirValid = false;
                 }

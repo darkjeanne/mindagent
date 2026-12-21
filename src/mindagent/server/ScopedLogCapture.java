@@ -3,6 +3,8 @@ package mindagent.server;
 import arc.util.Log;
 import arc.util.Strings;
 
+import java.util.Objects;
+
 /**
  * Temporarily wraps {@link Log#logger} to capture formatted log lines emitted during
  * a synchronous command execution, while still forwarding every message to the original logger.
@@ -11,7 +13,40 @@ public final class ScopedLogCapture{
     public static final int MAX_LINES = 200;
     public static final int MAX_CHARS = 16_000;
 
-    public record CaptureResult(String output, int lineCount, boolean truncated){}
+    public static final class CaptureResult{
+        private final String output;
+        private final int lineCount;
+        private final boolean truncated;
+
+        public CaptureResult(String output, int lineCount, boolean truncated){
+            this.output = output;
+            this.lineCount = lineCount;
+            this.truncated = truncated;
+        }
+
+        public String output(){ return output; }
+        public int lineCount(){ return lineCount; }
+        public boolean truncated(){ return truncated; }
+
+        @Override
+        public boolean equals(Object o){
+            if(this == o) return true;
+            if(!(o instanceof CaptureResult other)) return false;
+            return lineCount == other.lineCount
+                && truncated == other.truncated
+                && Objects.equals(output, other.output);
+        }
+
+        @Override
+        public int hashCode(){
+            return Objects.hash(output, lineCount, truncated);
+        }
+
+        @Override
+        public String toString(){
+            return "CaptureResult[output=" + output + ", lineCount=" + lineCount + ", truncated=" + truncated + "]";
+        }
+    }
 
     private ScopedLogCapture(){}
 

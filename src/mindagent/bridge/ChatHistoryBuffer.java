@@ -6,6 +6,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Thread-safe bounded ring buffer capturing recent {@code PlayerChatEvent} messages.
@@ -13,7 +14,49 @@ import java.util.List;
 public class ChatHistoryBuffer{
     public static final int DEFAULT_CAPACITY = 100;
 
-    public record ChatEntry(long timestampMs, String sender, String team, boolean admin, String message){}
+    public static final class ChatEntry{
+        private final long timestampMs;
+        private final String sender;
+        private final String team;
+        private final boolean admin;
+        private final String message;
+
+        public ChatEntry(long timestampMs, String sender, String team, boolean admin, String message){
+            this.timestampMs = timestampMs;
+            this.sender = sender;
+            this.team = team;
+            this.admin = admin;
+            this.message = message;
+        }
+
+        public long timestampMs(){ return timestampMs; }
+        public String sender(){ return sender; }
+        public String team(){ return team; }
+        public boolean admin(){ return admin; }
+        public String message(){ return message; }
+
+        @Override
+        public boolean equals(Object o){
+            if(this == o) return true;
+            if(!(o instanceof ChatEntry other)) return false;
+            return timestampMs == other.timestampMs
+                && admin == other.admin
+                && Objects.equals(sender, other.sender)
+                && Objects.equals(team, other.team)
+                && Objects.equals(message, other.message);
+        }
+
+        @Override
+        public int hashCode(){
+            return Objects.hash(timestampMs, sender, team, admin, message);
+        }
+
+        @Override
+        public String toString(){
+            return "ChatEntry[timestampMs=" + timestampMs + ", sender=" + sender
+                + ", team=" + team + ", admin=" + admin + ", message=" + message + "]";
+        }
+    }
 
     private final int capacity;
     private final Deque<ChatEntry> entries = new ArrayDeque<>();

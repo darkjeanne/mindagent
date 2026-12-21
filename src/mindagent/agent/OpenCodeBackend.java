@@ -3,15 +3,18 @@ package mindagent.agent;
 import arc.func.Cons;
 import arc.struct.Seq;
 import arc.util.Log;
+import arc.util.serialization.Base64Coder;
 import arc.util.serialization.Jval;
 import mindagent.config.AgentConfig;
 
 import javax.net.ssl.SSLSocketFactory;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UnsupportedEncodingException;
 import java.net.ConnectException;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
@@ -19,10 +22,7 @@ import java.net.Socket;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -43,7 +43,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class OpenCodeBackend implements AgentBackend{
     private static final String MCP_SERVER_NAME = "mindagent";
 
-    private record HttpReply(int statusCode, String body){}
+    private static final class HttpReply{
+        private final int statusCode;
+        private final String body;
+
+        private HttpReply(int statusCode, String body){
+            this.statusCode = statusCode;
+            this.body = body;
+        }
+
+        private int statusCode(){ return statusCode; }
+        private String body(){ return body; }
+    }
 
     private final AgentConfig config;
     private final OpenCodeProcessManager processManager;
@@ -91,7 +102,7 @@ public class OpenCodeBackend implements AgentBackend{
                 checkInfo();
             }
 
-            if(mcpUrl != null && !mcpUrl.isBlank() && mcpBearerToken != null && !mcpBearerToken.isBlank()){
+            if(mcpUrl != null && !mcpUrl.trim().isEmpty() && mcpBearerToken != null && !mcpBearerToken.trim().isEmpty()){
                 registerMcpServer(mcpUrl, mcpBearerToken);
             }
 
@@ -149,21 +160,20 @@ public class OpenCodeBackend implements AgentBackend{
     ){
         return CompletableFuture.supplyAsync(() -> {
             ensureConnected();
-            String absDir = Path.of((workspaceDir == null || workspaceDir.isBlank()) ? config.workspaceDir() : workspaceDir)
-                .toAbsolutePath().normalize().toString();
+            String absDir = normalizeDir((workspaceDir == null || workspaceDir.trim().isEmpty()) ? config.workspaceDir() : workspaceDir);
 
             registerMcpForDirectory(absDir);
 
             Jval body = Jval.newObject();
-            if(title != null && !title.isBlank()){
+            if(title != null && !title.trim().isEmpty()){
                 body.put("title", title.trim());
             }
-            String effAgent = (agentId != null && !agentId.isBlank()) ? agentId.trim() : config.defaultAgentId();
+            String effAgent = (agentId != null && !agentId.trim().isEmpty()) ? agentId.trim() : config.defaultAgentId();
             if(!effAgent.isEmpty()){
                 body.put("agent", effAgent);
             }
-            String effProv = (modelProvider != null && !modelProvider.isBlank()) ? modelProvider.trim() : config.defaultModelProvider();
-            String effMod = (modelId != null && !modelId.isBlank()) ? modelId.trim() : config.defaultModelId();
+            String effProv = (modelProvider != null && !modelProvider.trim().isEmpty()) ? modelProvider.trim() : config.defaultModelProvider();
+            String effMod = (modelId != null && !modelId.trim().isEmpty()) ? modelId.trim() : config.defaultModelId();
             if(!effProv.isEmpty() && !effMod.isEmpty()){
                 body.put("model", Jval.newObject().put("providerID", effProv).put("id", effMod));
             }
@@ -216,7 +226,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Seq<AgentMessage>> getSessionMessages(String sessionId){
         return CompletableFuture.supplyAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank()) return new Seq<>();
+            if(sessionId == null || sessionId.trim().isEmpty()) return new Seq<>();
             Jval parsed = sendJson("GET", "/api/session/" + encodeSegment(sessionId) + "/message", null, 15);
             Jval arr = unwrapArray(parsed, "messages");
             Seq<AgentMessage> out = new Seq<>();
@@ -290,7 +300,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> renameSession(String sessionId, String title){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank()) throw new IllegalArgumentException("sessionId is required");
+            if(sessionId == null || sessionId.trim().isEmpty()) throw new IllegalArgumentException("sessionId is required");
             Jval body = Jval.newObject().put("title", title == null ? "" : title.trim());
             sendVoid("PATCH", "/api/session/" + encodeSegment(sessionId), body, 10);
         }, httpExecutor);
@@ -300,7 +310,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> deleteSession(String sessionId){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank()) return;
+            if(sessionId == null || sessionId.trim().isEmpty()) return;
             sendVoid("DELETE", "/api/session/" + encodeSegment(sessionId), null, 10);
         }, httpExecutor);
     }
@@ -309,9 +319,9 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<AgentSession> forkSession(String sessionId, String beforeMessageId){
         return CompletableFuture.supplyAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank()) throw new IllegalArgumentException("sessionId is required");
+            if(sessionId == null || sessionId.trim().isEmpty()) throw new IllegalArgumentException("sessionId is required");
             Jval body = Jval.newObject();
-            if(beforeMessageId != null && !beforeMessageId.isBlank()){
+            if(beforeMessageId != null && !beforeMessageId.trim().isEmpty()){
                 body.put("before", beforeMessageId.trim());
             }
             Jval resp = sendJson("POST", "/api/session/" + encodeSegment(sessionId) + "/fork", body, 15);
@@ -323,7 +333,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> compactSession(String sessionId){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank()) throw new IllegalArgumentException("sessionId is required");
+            if(sessionId == null || sessionId.trim().isEmpty()) throw new IllegalArgumentException("sessionId is required");
             sendVoid("POST", "/api/session/" + encodeSegment(sessionId) + "/compact", Jval.newObject(), 30);
         }, httpExecutor);
     }
@@ -333,7 +343,7 @@ public class OpenCodeBackend implements AgentBackend{
         return CompletableFuture.supplyAsync(() -> {
             ensureConnected();
             Seq<FileDiffInfo> out = new Seq<>();
-            if(sessionId == null || sessionId.isBlank()) return out;
+            if(sessionId == null || sessionId.trim().isEmpty()) return out;
             Jval parsed = sendJson("GET", "/api/session/" + encodeSegment(sessionId) + "/diff", null, 15);
             Jval arr = unwrapArray(parsed, "diffs");
             if(arr == null) return out;
@@ -355,7 +365,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> revertSession(String sessionId, String messageId, boolean revertFiles){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank() || messageId == null || messageId.isBlank()){
+            if(sessionId == null || sessionId.trim().isEmpty() || messageId == null || messageId.trim().isEmpty()){
                 throw new IllegalArgumentException("sessionId and messageId are required");
             }
             String encSession = encodeSegment(sessionId);
@@ -369,17 +379,17 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> sendPrompt(String sessionId, String text, String contextHeader, List<String> fileUris){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank()){
+            if(sessionId == null || sessionId.trim().isEmpty()){
                 throw new IllegalArgumentException("sessionId is required");
             }
-            String finalText = (contextHeader == null || contextHeader.isBlank())
+            String finalText = (contextHeader == null || contextHeader.trim().isEmpty())
                 ? (text == null ? "" : text)
                 : contextHeader.trim() + "\n\n" + (text == null ? "" : text);
             Jval body = Jval.newObject().put("text", finalText);
             if(fileUris != null && !fileUris.isEmpty()){
                 Jval files = Jval.newArray();
                 for(String uri : fileUris){
-                    if(uri != null && !uri.isBlank()){
+                    if(uri != null && !uri.trim().isEmpty()){
                         files.add(Jval.newObject().put("uri", uri));
                     }
                 }
@@ -395,7 +405,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> runShell(String sessionId, String command){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank()){
+            if(sessionId == null || sessionId.trim().isEmpty()){
                 throw new IllegalArgumentException("sessionId is required");
             }
             Jval body = Jval.newObject().put("command", command == null ? "" : command);
@@ -407,7 +417,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> abort(String sessionId){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank()) return;
+            if(sessionId == null || sessionId.trim().isEmpty()) return;
             sendVoid("POST", "/api/session/" + encodeSegment(sessionId) + "/interrupt", null, 10);
         }, httpExecutor);
     }
@@ -416,7 +426,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> replyPermission(String sessionId, String requestId, String decision){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank() || requestId == null || requestId.isBlank()){
+            if(sessionId == null || sessionId.trim().isEmpty() || requestId == null || requestId.trim().isEmpty()){
                 throw new IllegalArgumentException("sessionId and requestId are required");
             }
             String normalized = normalizeDecision(decision);
@@ -429,7 +439,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> replyForm(String sessionId, String formId, Jval answer){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank() || formId == null || formId.isBlank()){
+            if(sessionId == null || sessionId.trim().isEmpty() || formId == null || formId.trim().isEmpty()){
                 throw new IllegalArgumentException("sessionId and formId are required");
             }
             Jval body = Jval.newObject().put("answer", answer == null ? Jval.newObject() : answer);
@@ -470,7 +480,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> setSessionModel(String sessionId, String providerId, String modelId){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank() || providerId == null || modelId == null){
+            if(sessionId == null || sessionId.trim().isEmpty() || providerId == null || modelId == null){
                 throw new IllegalArgumentException("sessionId, providerId, and modelId are required");
             }
             Jval body = Jval.newObject().put("model",
@@ -507,7 +517,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> setSessionAgent(String sessionId, String agentId){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank() || agentId == null || agentId.isBlank()){
+            if(sessionId == null || sessionId.trim().isEmpty() || agentId == null || agentId.trim().isEmpty()){
                 throw new IllegalArgumentException("sessionId and agentId are required");
             }
             sendVoid("POST", "/api/session/" + encodeSegment(sessionId) + "/agent",
@@ -537,7 +547,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> runCommand(String sessionId, String commandName, String text){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(sessionId == null || sessionId.isBlank() || commandName == null || commandName.isBlank()){
+            if(sessionId == null || sessionId.trim().isEmpty() || commandName == null || commandName.trim().isEmpty()){
                 throw new IllegalArgumentException("sessionId and commandName are required");
             }
             Jval body = Jval.newObject()
@@ -600,11 +610,11 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> connectApiKey(String integrationId, String apiKey, String label){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(integrationId == null || integrationId.isBlank() || apiKey == null || apiKey.isBlank()){
+            if(integrationId == null || integrationId.trim().isEmpty() || apiKey == null || apiKey.trim().isEmpty()){
                 throw new IllegalArgumentException("integrationId and apiKey are required");
             }
             Jval body = Jval.newObject().put("key", apiKey.trim());
-            if(label != null && !label.isBlank()) body.put("label", label.trim());
+            if(label != null && !label.trim().isEmpty()) body.put("label", label.trim());
             sendVoid("POST", "/api/integration/" + encodeSegment(integrationId.trim()) + "/connect/key", body, 15);
         }, httpExecutor);
     }
@@ -613,11 +623,11 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<OAuthAttempt> startOAuth(String integrationId, String methodId, String label){
         return CompletableFuture.supplyAsync(() -> {
             ensureConnected();
-            if(integrationId == null || integrationId.isBlank() || methodId == null || methodId.isBlank()){
+            if(integrationId == null || integrationId.trim().isEmpty() || methodId == null || methodId.trim().isEmpty()){
                 throw new IllegalArgumentException("integrationId and methodId are required");
             }
             Jval body = Jval.newObject().put("methodID", methodId.trim());
-            if(label != null && !label.isBlank()) body.put("label", label.trim());
+            if(label != null && !label.trim().isEmpty()) body.put("label", label.trim());
             Jval resp = sendJson("POST", "/api/integration/" + encodeSegment(integrationId.trim()) + "/connect/oauth", body, 15);
             Jval data = unwrapObject(resp);
             return new OAuthAttempt(
@@ -634,11 +644,11 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> completeOAuth(String integrationId, String attemptId, String code){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(integrationId == null || integrationId.isBlank() || attemptId == null || attemptId.isBlank()){
+            if(integrationId == null || integrationId.trim().isEmpty() || attemptId == null || attemptId.trim().isEmpty()){
                 throw new IllegalArgumentException("integrationId and attemptId are required");
             }
             Jval body = Jval.newObject();
-            if(code != null && !code.isBlank()) body.put("code", code.trim());
+            if(code != null && !code.trim().isEmpty()) body.put("code", code.trim());
             sendVoid("POST", "/api/integration/" + encodeSegment(integrationId.trim()) + "/connect/oauth/" + encodeSegment(attemptId.trim()) + "/complete", body, 30);
         }, httpExecutor);
     }
@@ -670,7 +680,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> activateCredential(String credentialId){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(credentialId == null || credentialId.isBlank()) throw new IllegalArgumentException("credentialId is required");
+            if(credentialId == null || credentialId.trim().isEmpty()) throw new IllegalArgumentException("credentialId is required");
             sendVoid("POST", "/api/credential/" + encodeSegment(credentialId.trim()) + "/activate", null, 10);
         }, httpExecutor);
     }
@@ -679,7 +689,7 @@ public class OpenCodeBackend implements AgentBackend{
     public CompletableFuture<Void> deleteCredential(String credentialId){
         return CompletableFuture.runAsync(() -> {
             ensureConnected();
-            if(credentialId == null || credentialId.isBlank()) return;
+            if(credentialId == null || credentialId.trim().isEmpty()) return;
             sendVoid("DELETE", "/api/credential/" + encodeSegment(credentialId.trim()), null, 10);
         }, httpExecutor);
     }
@@ -711,19 +721,19 @@ public class OpenCodeBackend implements AgentBackend{
         if(mcpUrl.isEmpty() || mcpToken.isEmpty() || activeBaseUrl.isEmpty()) return;
 
         String resolved = directory;
-        if(resolved == null || resolved.isBlank()){
+        if(resolved == null || resolved.trim().isEmpty()){
             resolved = config.workspaceDir();
         }else{
             try{
-                if(!Files.isDirectory(Path.of(resolved))){
+                if(!new File(resolved).isDirectory()){
                     resolved = config.workspaceDir();
                 }
             }catch(Exception ignored){
                 resolved = config.workspaceDir();
             }
         }
-        if(resolved == null || resolved.isBlank()) return;
-        String absDir = Path.of(resolved).toAbsolutePath().normalize().toString();
+        if(resolved == null || resolved.trim().isEmpty()) return;
+        String absDir = normalizeDir(resolved);
         if(!registeredMcpDirs.add(absDir)) return;
 
         String q = locationQueryFor(absDir);
@@ -785,7 +795,7 @@ public class OpenCodeBackend implements AgentBackend{
             if(reply.statusCode() < 200 || reply.statusCode() >= 300){
                 throw new IllegalStateException(method + " " + path + " returned HTTP " + reply.statusCode() + ": " + truncate(reply.body(), 240));
             }
-            if(reply.body() == null || reply.body().isBlank()) return Jval.newObject();
+            if(reply.body() == null || reply.body().trim().isEmpty()) return Jval.newObject();
             return Jval.read(reply.body());
         }catch(IOException e){
             throw new RuntimeException(e);
@@ -839,7 +849,7 @@ public class OpenCodeBackend implements AgentBackend{
             String body = "";
             if(stream != null){
                 try(InputStream in = stream){
-                    body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                    body = new String(readAllBytes(in), StandardCharsets.UTF_8);
                 }
             }
             return new HttpReply(status, body);
@@ -923,9 +933,9 @@ public class OpenCodeBackend implements AgentBackend{
             if(chunked){
                 respBytes = readChunked(in);
             }else if(contentLength >= 0){
-                respBytes = in.readNBytes(contentLength);
+                respBytes = readNBytes(in, contentLength);
             }else{
-                respBytes = in.readAllBytes();
+                respBytes = readAllBytes(in);
             }
             return new HttpReply(status, new String(respBytes, StandardCharsets.UTF_8));
         }
@@ -951,10 +961,50 @@ public class OpenCodeBackend implements AgentBackend{
                 }
                 break;
             }
-            out.write(in.readNBytes(len));
+            out.write(readNBytes(in, len));
             readAsciiLine(in);
         }
         return out.toByteArray();
+    }
+
+    private static byte[] readAllBytes(InputStream in) throws IOException{
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while((n = in.read(buf)) != -1){
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] readNBytes(InputStream in, int len) throws IOException{
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(0, Math.min(len, 65536)));
+        byte[] buf = new byte[8192];
+        int remaining = len;
+        while(remaining > 0){
+            int n = in.read(buf, 0, Math.min(buf.length, remaining));
+            if(n == -1) break;
+            out.write(buf, 0, n);
+            remaining -= n;
+        }
+        return out.toByteArray();
+    }
+
+    private static String normalizeDir(String raw){
+        File f = new File(raw);
+        try{
+            return f.getCanonicalFile().getPath();
+        }catch(IOException ignored){
+            return f.getAbsoluteFile().getPath();
+        }
+    }
+
+    private static String urlEncodeUtf8(String s){
+        try{
+            return URLEncoder.encode(s == null ? "" : s, "UTF-8");
+        }catch(UnsupportedEncodingException e){
+            throw new IllegalStateException("UTF-8 encoding unavailable", e);
+        }
     }
 
     private static String readAsciiLine(InputStream in) throws IOException{
@@ -967,7 +1017,7 @@ public class OpenCodeBackend implements AgentBackend{
             if(b != '\r') buf.write(b);
         }
         if(!seen && b == -1) return null;
-        return buf.toString(StandardCharsets.ISO_8859_1);
+        return new String(buf.toByteArray(), StandardCharsets.ISO_8859_1);
     }
 
     private static Jval unwrapObject(Jval resp){
@@ -1028,7 +1078,7 @@ public class OpenCodeBackend implements AgentBackend{
     }
 
     private static String encodeSegment(String s){
-        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8).replace("+", "%20");
+        return urlEncodeUtf8(s).replace("+", "%20");
     }
 
     private static long messageCreatedAt(Jval item){
@@ -1065,10 +1115,10 @@ public class OpenCodeBackend implements AgentBackend{
     }
 
     private String locationQueryFor(String dir){
-        String effective = (dir == null || dir.isBlank()) ? config.workspaceDir() : dir;
-        if(effective == null || effective.isBlank()) return "";
-        String abs = Path.of(effective).toAbsolutePath().normalize().toString();
-        return "?location%5Bdirectory%5D=" + URLEncoder.encode(abs, StandardCharsets.UTF_8);
+        String effective = (dir == null || dir.trim().isEmpty()) ? config.workspaceDir() : dir;
+        if(effective == null || effective.trim().isEmpty()) return "";
+        String abs = normalizeDir(effective);
+        return "?location%5Bdirectory%5D=" + urlEncodeUtf8(abs);
     }
 
     private void ensureConnected(){
@@ -1097,14 +1147,14 @@ public class OpenCodeBackend implements AgentBackend{
     }
 
     private static String normalizeUrl(String raw){
-        String u = (raw == null || raw.isBlank()) ? "http://127.0.0.1:4096" : raw.trim();
+        String u = (raw == null || raw.trim().isEmpty()) ? "http://127.0.0.1:4096" : raw.trim();
         return u.replaceAll("/+$", "");
     }
 
     private static String buildBasicAuth(String username, String password){
         if(password == null || password.isEmpty()) return "";
-        String user = (username == null || username.isBlank()) ? "opencode" : username;
-        String token = Base64.getEncoder().encodeToString((user + ":" + password).getBytes(StandardCharsets.UTF_8));
+        String user = (username == null || username.trim().isEmpty()) ? "opencode" : username;
+        String token = new String(Base64Coder.encode((user + ":" + password).getBytes(StandardCharsets.UTF_8)));
         return "Basic " + token;
     }
 
@@ -1124,6 +1174,6 @@ public class OpenCodeBackend implements AgentBackend{
 
     private static String safeMsg(Throwable t){
         String m = t.getMessage();
-        return (m == null || m.isBlank()) ? t.getClass().getSimpleName() : m;
+        return (m == null || m.trim().isEmpty()) ? t.getClass().getSimpleName() : m;
     }
 }

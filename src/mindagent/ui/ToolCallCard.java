@@ -39,8 +39,8 @@ public class ToolCallCard extends Table{
     }
 
     public void update(String toolName, String status, String argsSummary, String output, long durationMs){
-        if(toolName != null && !toolName.isBlank()) this.toolName = toolName;
-        if(status != null && !status.isBlank()) this.status = status;
+        if(toolName != null && !toolName.trim().isEmpty()) this.toolName = toolName;
+        if(status != null && !status.trim().isEmpty()) this.status = status;
         if(argsSummary != null && !argsSummary.isEmpty()) this.argsSummary = argsSummary;
         if(output != null && !output.isEmpty()) this.output = output;
         if(durationMs > 0L) this.durationMs = durationMs;
@@ -89,12 +89,12 @@ public class ToolCallCard extends Table{
 
             content.table(body -> {
                 body.left().top().marginLeft(16f).marginTop(4f).defaults().left().growX().minWidth(0f);
-                if(argsSummary != null && !argsSummary.isBlank()){
+                if(argsSummary != null && !argsSummary.trim().isEmpty()){
                     Label argsLabel = new Label("[gray]args:[] " + CoordLinkParser.escapeMarkup(argsSummary), Styles.defaultLabel);
                     argsLabel.setWrap(true);
                     body.add(argsLabel).row();
                 }
-                if(output != null && !output.isBlank()){
+                if(output != null && !output.trim().isEmpty()){
                     String preview = output.length() > 1200 ? output.substring(0, 1200) + "\n...(truncated)" : output;
                     Label outLabel = new Label("[lightgray]" + CoordLinkParser.escapeMarkup(preview), Styles.defaultLabel);
                     outLabel.setWrap(true);

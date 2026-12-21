@@ -48,7 +48,7 @@ public class ClientAdminCommands{
                 }
                 return;
             }
-            if(args.length == 0 || args[0].isBlank()){
+            if(args.length == 0 || args[0].trim().isEmpty()){
                 player.sendMessage("[yellow]Usage: /ai <prompt...>");
                 return;
             }

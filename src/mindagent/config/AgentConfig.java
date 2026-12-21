@@ -66,7 +66,7 @@ public class AgentConfig{
     }
 
     public void setOpenCodeUsername(String username){
-        put(KEY_OPENCODE_USER, (username == null || username.isBlank()) ? "opencode" : username.trim());
+        put(KEY_OPENCODE_USER, (username == null || username.trim().isEmpty()) ? "opencode" : username.trim());
     }
 
     public String openCodePassword(){
@@ -82,7 +82,7 @@ public class AgentConfig{
     }
 
     public void setOpenCodeExecutable(String executable){
-        put(KEY_OPENCODE_EXEC, (executable == null || executable.isBlank()) ? "opencode" : executable.trim());
+        put(KEY_OPENCODE_EXEC, (executable == null || executable.trim().isEmpty()) ? "opencode" : executable.trim());
     }
 
     public boolean autoSpawnOpenCode(){
@@ -117,7 +117,7 @@ public class AgentConfig{
     }
 
     public void setDefaultModelFull(String full){
-        if(full == null || full.isBlank()){
+        if(full == null || full.trim().isEmpty()){
             setDefaultModelProvider("");
             setDefaultModelId("");
             return;
@@ -145,7 +145,7 @@ public class AgentConfig{
     }
 
     public void setWorkspaceDir(String dir){
-        put(KEY_WORKSPACE_DIR, dir == null || dir.isBlank() ? System.getProperty("user.dir", ".") : dir.trim());
+        put(KEY_WORKSPACE_DIR, dir == null || dir.trim().isEmpty() ? System.getProperty("user.dir", ".") : dir.trim());
     }
 
     public PermissionProfile permissionProfile(){
@@ -173,11 +173,11 @@ public class AgentConfig{
 
     public String toggleKeyName(){
         String raw = getString(KEY_TOGGLE_KEY, "f9");
-        return (raw == null || raw.isBlank()) ? "f9" : raw.trim();
+        return (raw == null || raw.trim().isEmpty()) ? "f9" : raw.trim();
     }
 
     public void setToggleKeyName(String keyName){
-        put(KEY_TOGGLE_KEY, (keyName == null || keyName.isBlank()) ? "f9" : keyName.trim());
+        put(KEY_TOGGLE_KEY, (keyName == null || keyName.trim().isEmpty()) ? "f9" : keyName.trim());
     }
 
     public boolean showEdgeHandle(){

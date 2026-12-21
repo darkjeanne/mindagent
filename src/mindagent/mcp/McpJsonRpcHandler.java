@@ -2,12 +2,42 @@ package mindagent.mcp;
 
 import arc.util.serialization.Jval;
 
+import java.util.Objects;
+
 public class McpJsonRpcHandler{
     public static final String PROTOCOL_VERSION = "2024-11-05";
     public static final String SERVER_NAME = "mindagent-mcp";
     public static final String SERVER_VERSION = "0.1.0";
 
-    public record Response(int httpStatus, String body){}
+    public static final class Response{
+        private final int httpStatus;
+        private final String body;
+
+        public Response(int httpStatus, String body){
+            this.httpStatus = httpStatus;
+            this.body = body;
+        }
+
+        public int httpStatus(){ return httpStatus; }
+        public String body(){ return body; }
+
+        @Override
+        public boolean equals(Object o){
+            if(this == o) return true;
+            if(!(o instanceof Response other)) return false;
+            return httpStatus == other.httpStatus && Objects.equals(body, other.body);
+        }
+
+        @Override
+        public int hashCode(){
+            return Objects.hash(httpStatus, body);
+        }
+
+        @Override
+        public String toString(){
+            return "Response[httpStatus=" + httpStatus + ", body=" + body + "]";
+        }
+    }
 
     private final ToolRegistry registry;
     private final ToolContext context;
@@ -20,7 +50,7 @@ public class McpJsonRpcHandler{
     public Response handle(String rawBody){
         Jval req;
         try{
-            if(rawBody == null || rawBody.isBlank()){
+            if(rawBody == null || rawBody.trim().isEmpty()){
                 return jsonRpcError(null, -32700, "Parse error: empty request body");
             }
             req = Jval.read(rawBody);
@@ -67,7 +97,7 @@ public class McpJsonRpcHandler{
 
     private Response handleToolsCall(Jval id, Jval params){
         String name = params.getString("name", "");
-        if(name == null || name.isBlank()){
+        if(name == null || name.trim().isEmpty()){
             return jsonRpcError(id, -32602, "Invalid params: missing tool name");
         }
 
@@ -125,6 +155,6 @@ public class McpJsonRpcHandler{
 
     private static String safeMessage(Throwable t){
         String msg = t.getMessage();
-        return (msg == null || msg.isBlank()) ? t.getClass().getSimpleName() : msg;
+        return (msg == null || msg.trim().isEmpty()) ? t.getClass().getSimpleName() : msg;
     }
 }

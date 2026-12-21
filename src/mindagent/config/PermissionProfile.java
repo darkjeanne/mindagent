@@ -18,7 +18,7 @@ public enum PermissionProfile{
     }
 
     public static PermissionProfile fromName(String raw, PermissionProfile fallback){
-        if(raw == null || raw.isBlank()) return fallback;
+        if(raw == null || raw.trim().isEmpty()) return fallback;
         String normalized = raw.trim().toUpperCase();
         for(PermissionProfile profile : values()){
             if(profile.name().equals(normalized)){

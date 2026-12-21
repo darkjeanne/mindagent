@@ -399,12 +399,12 @@ public class AuthAndConnectTab extends Table{
         oauthPanel.visible = true;
 
         oauthPanel.add("[accent]OAuth Login: " + CoordLinkParser.escapeMarkup(attempt.integrationId()) + "[]").row();
-        if(!attempt.instructions().isBlank()){
+        if(!attempt.instructions().trim().isEmpty()){
             Label instr = new Label("[lightgray]" + CoordLinkParser.escapeMarkup(attempt.instructions()), Styles.defaultLabel);
             instr.setWrap(true);
             oauthPanel.add(instr).row();
         }
-        if(!attempt.url().isBlank()){
+        if(!attempt.url().trim().isEmpty()){
             Label urlLbl = new Label("[sky]" + CoordLinkParser.escapeMarkup(attempt.url()), Styles.defaultLabel);
             urlLbl.setWrap(true);
             oauthPanel.add(urlLbl).row();

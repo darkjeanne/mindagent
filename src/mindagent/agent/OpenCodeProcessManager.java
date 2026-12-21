@@ -35,7 +35,7 @@ public class OpenCodeProcessManager{
 
         int freePort = findFreeLocalPort();
         String configuredPass = config.openCodePassword();
-        String effectivePass = (configuredPass == null || configuredPass.isBlank())
+        String effectivePass = (configuredPass == null || configuredPass.trim().isEmpty())
             ? generatePassword()
             : configuredPass;
         String executable = resolveExecutable(config.openCodeExecutable());
@@ -49,7 +49,7 @@ public class OpenCodeProcessManager{
         pb.environment().put("OPENCODE_SERVER_PASSWORD", effectivePass);
         pb.environment().put("OPENCODE_SERVER_USERNAME", config.openCodeUsername());
 
-        if(workingDir != null && !workingDir.isBlank()){
+        if(workingDir != null && !workingDir.trim().isEmpty()){
             File dir = new File(workingDir);
             if(dir.isDirectory()){
                 pb.directory(dir);
@@ -74,7 +74,7 @@ public class OpenCodeProcessManager{
             }
         }
 
-        Log.info("[MindAgent] Spawned managed opencode serve on 127.0.0.1:@ (pid=@)", freePort, proc.pid());
+        Log.info("[MindAgent] Spawned managed opencode serve on 127.0.0.1:@ (pid=@)", freePort, safePid(proc));
     }
 
     public synchronized void stop(){
@@ -93,14 +93,10 @@ public class OpenCodeProcessManager{
 
         if(proc == null) return;
         try{
-            proc.toHandle().descendants().forEach(h -> {
-                try{ h.destroy(); }catch(Exception ignored){}
-            });
+            destroyDescendants(proc, false);
             proc.destroy();
             if(!proc.waitFor(1500, TimeUnit.MILLISECONDS)){
-                proc.toHandle().descendants().forEach(h -> {
-                    try{ h.destroyForcibly(); }catch(Exception ignored){}
-                });
+                destroyDescendants(proc, true);
                 proc.destroyForcibly();
                 proc.waitFor(1500, TimeUnit.MILLISECONDS);
             }
@@ -129,7 +125,7 @@ public class OpenCodeProcessManager{
     }
 
     private static String resolveExecutable(String configured){
-        String exec = (configured == null || configured.isBlank()) ? "opencode" : configured.trim();
+        String exec = (configured == null || configured.trim().isEmpty()) ? "opencode" : configured.trim();
         String os = System.getProperty("os.name", "").toLowerCase();
         if(os.contains("win") && exec.equalsIgnoreCase("opencode")){
             return "opencode.cmd";
@@ -152,11 +148,46 @@ public class OpenCodeProcessManager{
         try(BufferedReader reader = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))){
             String line;
             while((line = reader.readLine()) != null){
-                if(!line.isBlank()){
+                if(!line.trim().isEmpty()){
                     Log.debug("[OpenCode] @", line);
                 }
             }
         }catch(IOException ignored){
+        }
+    }
+
+    private static long safePid(Process proc){
+        try{
+            Object pid = Process.class.getMethod("pid").invoke(proc);
+            if(pid instanceof Long l) return l;
+            if(pid instanceof Number n) return n.longValue();
+        }catch(Throwable ignored){
+        }
+        return -1L;
+    }
+
+    private static void destroyDescendants(Process proc, boolean forcible){
+        try{
+            Object handle = Process.class.getMethod("toHandle").invoke(proc);
+            if(handle == null) return;
+            Object stream = handle.getClass().getMethod("descendants").invoke(handle);
+            if(stream == null) return;
+            Object iterObj = stream.getClass().getMethod("iterator").invoke(stream);
+            if(iterObj instanceof java.util.Iterator<?> it){
+                String methodName = forcible ? "destroyForcibly" : "destroy";
+                while(it.hasNext()){
+                    Object child = it.next();
+                    if(child == null) continue;
+                    try{
+                        child.getClass().getMethod(methodName).invoke(child);
+                    }catch(Throwable ignored){
+                    }
+                }
+            }
+            if(stream instanceof AutoCloseable c){
+                try{ c.close(); }catch(Throwable ignored){}
+            }
+        }catch(Throwable ignored){
         }
     }
 }

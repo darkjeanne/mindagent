@@ -12,6 +12,8 @@ sourceSets.main{
 // - be: depend on the very latest commit of mindustry
 // - v<number>: depend on a specific version
 val mindustryVersion = "v160"
+val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+val sdkRoot: String? = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
 val projectName = project.name
 
 repositories{
@@ -108,13 +110,63 @@ tasks.jar.configure{
     finalizedBy(copyModToMindustry)
 }
 
-tasks.register("deploy"){
+val jarAndroid = tasks.register("jarAndroid"){
     dependsOn(tasks.jar)
-    val srcJar = tasks.jar.flatMap{ it.archiveFile }
-    val destJar = layout.buildDirectory.file("libs/$projectName.jar")
-    inputs.file(srcJar)
-    outputs.file(destJar)
+
     doLast{
-        srcJar.get().asFile.copyTo(destJar.get().asFile, overwrite = true)
+        val sdk = sdkRoot?.let{ File(it) }
+        if(sdk == null || !sdk.exists()){
+            throw GradleException("No valid Android SDK found. Ensure that ANDROID_HOME is set to your Android SDK directory.")
+        }
+
+        val platformRoot = File(sdk, "platforms").listFiles()
+            ?.sortedDescending()
+            ?.firstOrNull{ File(it, "android.jar").exists() }
+            ?: throw GradleException("No android.jar found. Ensure that you have an Android platform installed.")
+
+        val androidJar = File(platformRoot, "android.jar")
+        val classpath = (configurations.compileClasspath.get().files +
+                configurations.runtimeClasspath.get().files)
+
+        val d8Name = if(isWindows) "d8.bat" else "d8"
+        val d8FromSdk = File(sdk, "build-tools").listFiles()
+            ?.sortedDescending()
+            ?.map{ File(it, d8Name) }
+            ?.firstOrNull{ it.exists() }
+        val d8 = d8FromSdk?.absolutePath ?: d8Name
+
+        val command = buildList{
+            add(d8)
+            addAll(listOf("--lib", androidJar.path))
+            classpath.forEach{ addAll(listOf("--classpath", it.path)) }
+            addAll(listOf("--min-api", "21"))
+            addAll(listOf("--output", "${projectName}Android.jar"))
+            add("${projectName}Desktop.jar")
+        }
+
+        val exitCode = ProcessBuilder(command)
+            .directory(layout.buildDirectory.dir("libs").get().asFile)
+            .inheritIO()
+            .start()
+            .waitFor()
+
+        if(exitCode != 0) throw GradleException("d8 failed with exit code $exitCode")
+    }
+}
+
+tasks.register<Jar>("deploy"){
+    dependsOn(jarAndroid, tasks.jar)
+    archiveFileName.set("$projectName.jar")
+
+    val libs = layout.buildDirectory.dir("libs")
+    from(provider{
+        listOf(
+            zipTree(libs.get().file("${projectName}Desktop.jar")),
+            zipTree(libs.get().file("${projectName}Android.jar"))
+        )
+    })
+
+    doLast{
+        libs.get().file("${projectName}Android.jar").asFile.delete()
     }
 }
